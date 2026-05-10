@@ -1,0 +1,44 @@
+name: Phase Question
+description: Ask a question about a specific learning phase
+title: "[Q] Phase N: "
+labels: ["question"]
+body:
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      options:
+        - "Phase 0 — Toolchain"
+        - "Phase 1 — Bootloader"
+        - "Phase 2 — Long Mode"
+        - "Phase 3 — Kernel Core"
+        - "Phase 4 — Interrupts"
+        - "Phase 5 — Memory Management"
+        - "Phase 6 — Scheduler"
+        - "Phase 7 — Processes"
+        - "Phase 8 — Syscalls"
+        - "Phase 9 — Filesystem"
+        - "Phase 10+ — Advanced"
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your Question
+      description: What concept or implementation detail is unclear?
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What I've Tried
+      description: What have you already read or attempted?
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Relevant Code
+      description: Paste the code you're working with (if applicable)
+      render: c

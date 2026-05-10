@@ -1,0 +1,86 @@
+name: Build
+
+on:
+  push:
+    branches: [main, dev, "phase/**", "feature/**"]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  build:
+    name: Build NovOS
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache cross-compiler
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/cross
+          key: cross-compiler-x86_64-elf-gcc13-binutils2.42
+          restore-keys: cross-compiler-x86_64-elf-
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            build-essential bison flex libgmp3-dev libmpc-dev libmpfr-dev \
+            texinfo nasm qemu-system-x86 xorriso mtools grub-pc-bin grub-common \
+            xxd
+
+      - name: Build cross-compiler (if not cached)
+        run: |
+          if ! command -v x86_64-elf-gcc &>/dev/null; then
+            echo "Building cross-compiler..."
+            chmod +x toolchain/build-cross-compiler.sh
+            PREFIX=/usr/local/cross ./toolchain/build-cross-compiler.sh
+          else
+            echo "Cross-compiler found: $(x86_64-elf-gcc --version | head -1)"
+          fi
+        env:
+          PATH: /usr/local/cross/bin:${{ env.PATH }}
+
+      - name: Build NovOS
+        run: |
+          export PATH="/usr/local/cross/bin:$PATH"
+          make all
+        env:
+          JOBS: ${{ steps.nproc.outputs.count || 4 }}
+
+      - name: Verify boot sector
+        run: |
+          SIZE=$(stat -c%s build/boot/boot.bin)
+          echo "Boot sector size: $SIZE bytes"
+          if [ "$SIZE" -ne 512 ]; then
+            echo "ERROR: Boot sector must be exactly 512 bytes!"
+            exit 1
+          fi
+          SIG=$(xxd -s 510 -l 2 build/boot/boot.bin | awk '{print $2$3}')
+          echo "Boot signature: 0x$SIG"
+          if [ "$SIG" != "55aa" ]; then
+            echo "ERROR: Missing 0xAA55 boot signature!"
+            exit 1
+          fi
+          echo "Boot sector verification PASSED."
+
+      - name: Verify kernel ELF
+        run: |
+          export PATH="/usr/local/cross/bin:$PATH"
+          echo "=== Kernel ELF info ==="
+          x86_64-elf-objdump -f build/kernel/novos.elf
+          echo ""
+          echo "=== Section sizes ==="
+          x86_64-elf-size build/kernel/novos.elf
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: novos-build-${{ github.sha }}
+          path: |
+            build/novos.img
+            build/kernel/novos.elf
+            build/boot/boot.bin
+          retention-days: 7

@@ -1,0 +1,44 @@
+# NovOS .gitignore
+
+# ── Build output ─────────────────────────────────────────────────────────────
+build/
+*.o
+*.a
+*.d
+*.bin
+*.img
+*.iso
+*.elf
+*.sym
+
+# Cross-compiler build artifacts (in toolchain/build/)
+toolchain/build/
+toolchain/sources/
+
+# ── Editor files ──────────────────────────────────────────────────────────────
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ── Debug output ──────────────────────────────────────────────────────────────
+*.log
+qemu.pid
+
+# ── Website ───────────────────────────────────────────────────────────────────
+website/node_modules/
+website/.next/
+website/out/
+website/.env.local
+
+# ── WASM build ────────────────────────────────────────────────────────────────
+tools/wasm-build/out/
+
+# Keep tracked VSCode config files (extensions, tasks, launch)
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/c_cpp_properties.json

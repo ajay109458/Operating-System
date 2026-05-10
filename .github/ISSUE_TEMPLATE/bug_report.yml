@@ -1,0 +1,64 @@
+name: Bug Report
+description: Report a bug in NovOS
+title: "[BUG] "
+labels: ["bug", "status/needs-triage"]
+body:
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      description: Which phase does this bug affect?
+      options:
+        - "Phase 0 — Toolchain"
+        - "Phase 1 — Bootloader"
+        - "Phase 2 — Long Mode"
+        - "Phase 3 — Kernel Core"
+        - "Phase 4 — Interrupts"
+        - "Phase 5 — Memory Management"
+        - "Phase 6 — Scheduler"
+        - "Phase 7 — Processes"
+        - "Phase 8 — Syscalls"
+        - "Phase 9 — Filesystem"
+        - "Phase 10+ — Advanced"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What goes wrong? What did you expect to happen?
+      placeholder: "QEMU triple-faults immediately after printing the memory map..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to Reproduce
+      value: |
+        1. `make clean && make`
+        2. `make run`
+        3. Observe: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: serial-log
+    attributes:
+      label: Serial Output
+      description: Paste the QEMU serial output (run with `make run` and copy the terminal output)
+      render: text
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        - OS:
+        - Cross-compiler version: `x86_64-elf-gcc --version`
+        - QEMU version: `qemu-system-x86_64 --version`
+        - NASM version: `nasm --version`
+        - Last working commit (if known):
+    validations:
+      required: true

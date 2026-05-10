@@ -1,0 +1,57 @@
+{
+    "name": "NovOS Dev Container",
+    "build": {
+        "dockerfile": "../Dockerfile",
+        "context": ".."
+    },
+    "workspaceFolder": "/novos",
+    "workspaceMount": "source=${localWorkspaceFolder},target=/novos,type=bind,consistency=cached",
+    "mounts": [
+        "source=novos-cross-compiler,target=/usr/local/cross,type=volume"
+    ],
+    "runArgs": [
+        "--cap-add=SYS_PTRACE",
+        "--security-opt", "seccomp=unconfined",
+        "--device=/dev/kvm"
+    ],
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-vscode.cpptools",
+                "ms-vscode.cpptools-extension-pack",
+                "webfreak.debug",
+                "ms-vscode.makefile-tools",
+                "13xforever.language-x86-64-assembly",
+                "vscodevim.vim",
+                "eamodio.gitlens",
+                "usernamehw.errorlens",
+                "streetsidesoftware.code-spell-checker"
+            ],
+            "settings": {
+                "editor.tabSize": 4,
+                "editor.insertSpaces": true,
+                "files.trimTrailingWhitespace": true,
+                "C_Cpp.default.compilerPath": "/usr/local/cross/bin/x86_64-elf-gcc",
+                "C_Cpp.default.includePath": [
+                    "${workspaceFolder}/kernel/include",
+                    "${workspaceFolder}/kernel"
+                ],
+                "C_Cpp.default.defines": [
+                    "__KERNEL__",
+                    "NOVOS_DEBUG=1"
+                ],
+                "C_Cpp.default.cStandard": "c11",
+                "makefile.makePath": "/usr/bin/make"
+            }
+        }
+    },
+    "forwardPorts": [1234],
+    "portsAttributes": {
+        "1234": {
+            "label": "GDB Remote",
+            "onAutoForward": "silent"
+        }
+    },
+    "postCreateCommand": "echo 'NovOS dev container ready. Run: make run'",
+    "remoteUser": "root"
+}

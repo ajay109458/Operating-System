@@ -1,0 +1,91 @@
+name: Integration Tests
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  integration-test:
+    name: QEMU Integration Tests
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache cross-compiler
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/cross
+          key: cross-compiler-x86_64-elf-gcc13-binutils2.42
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            build-essential bison flex libgmp3-dev libmpc-dev libmpfr-dev \
+            texinfo nasm qemu-system-x86
+
+      - name: Build cross-compiler (if needed)
+        run: |
+          if ! command -v x86_64-elf-gcc &>/dev/null; then
+            chmod +x toolchain/build-cross-compiler.sh
+            PREFIX=/usr/local/cross ./toolchain/build-cross-compiler.sh
+          fi
+
+      - name: Build NovOS
+        run: |
+          export PATH="/usr/local/cross/bin:$PATH"
+          make all
+
+      - name: Run QEMU integration tests
+        timeout-minutes: 5
+        run: |
+          export PATH="/usr/local/cross/bin:$PATH"
+          mkdir -p build
+
+          # Boot NovOS in headless QEMU and capture serial output.
+          # Kernel writes NOVOS_TEST_PASS when boot sequence completes.
+          # isa-debug-exit device lets kernel signal exit code to host.
+          timeout 60 qemu-system-x86_64 \
+            -drive "format=raw,file=build/novos.img,index=0,media=disk" \
+            -m 512M \
+            -serial file:build/serial.log \
+            -display none \
+            -no-reboot \
+            -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
+            || true
+
+          echo "=== Serial output ==="
+          cat build/serial.log 2>/dev/null || echo "(no serial output)"
+
+      - name: Check test results
+        run: |
+          if grep -q "NOVOS_TEST_PASS" build/serial.log 2>/dev/null; then
+            echo "✓ NOVOS_TEST_PASS found — boot test PASSED"
+          else
+            echo "✗ NOVOS_TEST_PASS not found — boot test FAILED"
+            echo ""
+            echo "Serial log:"
+            cat build/serial.log 2>/dev/null
+            exit 1
+          fi
+
+          if grep -q "KERNEL PANIC" build/serial.log 2>/dev/null; then
+            echo "✗ Kernel panic detected!"
+            grep -A5 "KERNEL PANIC" build/serial.log
+            exit 1
+          fi
+
+          echo "All integration tests PASSED."
+
+      - name: Upload test logs
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-logs-${{ github.sha }}
+          path: build/serial.log
+          retention-days: 14

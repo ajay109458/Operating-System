@@ -1,0 +1,117 @@
+# NovOS GDB initialization script
+# Usage: gdb -x tools/gdb-scripts/gdbinit kernel/novos.elf
+# Or:    make debug  (launches QEMU + GDB automatically)
+
+set architecture i386:x86-64
+set disassembly-flavor intel
+
+# Connect to QEMU GDB stub (make debug sets this up)
+target remote localhost:1234
+
+# Load kernel symbols
+symbol-file kernel/novos.elf
+
+# ── Pretty-printing helpers ───────────────────────────────────────────────────
+
+define print-regs
+    printf "RAX=%016lx  RBX=%016lx\n", $rax, $rbx
+    printf "RCX=%016lx  RDX=%016lx\n", $rcx, $rdx
+    printf "RSI=%016lx  RDI=%016lx\n", $rsi, $rdi
+    printf "RSP=%016lx  RBP=%016lx\n", $rsp, $rbp
+    printf "R8 =%016lx  R9 =%016lx\n", $r8,  $r9
+    printf "R10=%016lx  R11=%016lx\n", $r10, $r11
+    printf "R12=%016lx  R13=%016lx\n", $r12, $r13
+    printf "R14=%016lx  R15=%016lx\n", $r14, $r15
+    printf "RIP=%016lx  RFLAGS=%016lx\n", $rip, $eflags
+    printf "CS =%04x  DS=%04x  ES=%04x  FS=%04x  GS=%04x  SS=%04x\n", \
+           $cs, $ds, $es, $fs, $gs, $ss
+end
+document print-regs
+Print all general-purpose registers in a formatted table.
+end
+
+define print-cr
+    printf "CR0=%016lx\n", $cr0
+    printf "CR2=%016lx  (last page fault address)\n", $cr2
+    printf "CR3=%016lx  (page table base)\n", $cr3
+    printf "CR4=%016lx\n", $cr4
+end
+document print-cr
+Print control registers CR0/CR2/CR3/CR4.
+end
+
+define dump-stack
+    printf "=== Stack Dump (16 entries) ===\n"
+    x/16gx $rsp
+end
+document dump-stack
+Dump 16 quadwords from the current stack pointer.
+end
+
+define page-walk
+    # Walk the 4-level page table for the address in $arg0
+    set $vaddr = $arg0
+    set $pml4_idx = ($vaddr >> 39) & 0x1FF
+    set $pdpt_idx = ($vaddr >> 30) & 0x1FF
+    set $pd_idx   = ($vaddr >> 21) & 0x1FF
+    set $pt_idx   = ($vaddr >> 12) & 0x1FF
+    set $offset   = $vaddr & 0xFFF
+
+    printf "Virtual address: 0x%016lx\n", $vaddr
+    printf "  PML4[%3d]  PDPT[%3d]  PD[%3d]  PT[%3d]  Offset=0x%03x\n", \
+           $pml4_idx, $pdpt_idx, $pd_idx, $pt_idx, $offset
+
+    set $cr3_phys = $cr3 & ~0xFFF
+    set $pml4e = *(uint64_t*)($cr3_phys + $pml4_idx * 8)
+    printf "  PML4E = 0x%016lx  (present=%d)\n", $pml4e, ($pml4e & 1)
+
+    if ($pml4e & 1)
+        set $pdpt_phys = $pml4e & ~0xFFF
+        set $pdpte = *(uint64_t*)($pdpt_phys + $pdpt_idx * 8)
+        printf "  PDPTE = 0x%016lx  (present=%d  huge=%d)\n", \
+               $pdpte, ($pdpte & 1), (($pdpte >> 7) & 1)
+
+        if (($pdpte & 1) && !(($pdpte >> 7) & 1))
+            set $pd_phys = $pdpte & ~0xFFF
+            set $pde = *(uint64_t*)($pd_phys + $pd_idx * 8)
+            printf "  PDE   = 0x%016lx  (present=%d  huge=%d)\n", \
+                   $pde, ($pde & 1), (($pde >> 7) & 1)
+
+            if (($pde & 1) && !(($pde >> 7) & 1))
+                set $pt_phys = $pde & ~0xFFF
+                set $pte = *(uint64_t*)($pt_phys + $pt_idx * 8)
+                printf "  PTE   = 0x%016lx  (present=%d  writable=%d  user=%d)\n", \
+                       $pte, ($pte & 1), (($pte >> 1) & 1), (($pte >> 2) & 1)
+                set $phys = ($pte & ~0xFFF) + $offset
+                printf "  Physical: 0x%016lx\n", $phys
+            end
+        end
+    end
+end
+document page-walk
+Walk the 4-level page table for a given virtual address.
+Usage: page-walk 0xffff800000001000
+end
+
+define novos-panic
+    # Break on kernel_panic and show context
+    break kernel_panic
+    printf "Breakpoint set on kernel_panic\n"
+end
+document novos-panic
+Set a breakpoint on kernel_panic() and prepare to display context.
+end
+
+# ── Useful breakpoints (commented — uncomment as needed) ──────────────────────
+# break kernel_main
+# break pmm_alloc_page
+# break schedule
+
+# ── Display settings ──────────────────────────────────────────────────────────
+set pagination off
+set print pretty on
+set print array on
+set print array-indexes on
+
+printf "NovOS GDB ready. Commands: print-regs, print-cr, dump-stack, page-walk <addr>\n"
+printf "Type 'c' to continue execution, 'si' to step one instruction.\n"
